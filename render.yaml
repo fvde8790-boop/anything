@@ -1,0 +1,36 @@
+# Render Blueprint — GitHub에 올린 뒤 Render > New > Blueprint 로 이 저장소를 연결하거나,
+# New > Web Service 로 저장소를 골라 아래 값과 똑같이 적어도 됩니다.
+#   Runtime: Python  · Plan: Free  · Health Check Path: /healthz
+#   Build Command: pip install -r requirements.txt
+#   Start Command: gunicorn --workers 1 --threads 8 --timeout 60 --bind 0.0.0.0:$PORT "app:create_app()"
+services:
+  - type: web
+    name: anything
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --workers 1 --threads 8 --timeout 60 --bind 0.0.0.0:$PORT "app:create_app()"
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      # ↓ 켜고 싶은 것만 주석을 풀고 값을 넣으세요. (자세한 절차: OAUTH_SETUP.md / README.md)
+      # - key: SECRET_KEY            # OAuth state 서명용 고정 비밀키 (비워 두면 서버 시작마다 랜덤)
+      #   sync: false
+      # - key: ADMIN_TOKEN           # 관리자 승인 패널 잠금 해제 토큰 (없으면 관리자 패널 잠김)
+      #   sync: false
+      # - key: ADMIN_EMAILS          # 관리자로 지정할 이름/이메일 목록 (쉼표 구분)
+      #   sync: false
+      # - key: GOOGLE_CLIENT_ID      # Google OAuth2 로그인
+      #   sync: false
+      # - key: GOOGLE_CLIENT_SECRET
+      #   sync: false
+      # - key: DISCORD_CLIENT_ID     # Discord OAuth2 로그인
+      #   sync: false
+      # - key: DISCORD_CLIENT_SECRET
+      #   sync: false
+      # - key: DATABASE_URL          # Neon 등 무료 PostgreSQL (영구 저장)
+      #   sync: false
+      # - key: PUBLIC_URL            # (선택) https://anything.onrender.com — 비우면 요청 호스트로 자동 계산
+      #   sync: false
