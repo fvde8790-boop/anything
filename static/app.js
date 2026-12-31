@@ -7,10 +7,10 @@
 
   const state = {
     config: null, user: null, settings: null, view: 'chat', authMode: 'login',
-    convs: [], conv: null, messages: [], sending: false, thinkOpen: {},
+    convs: [], conv: null, messages: [], sending: false, thinkOpen: {}, seen: {},
     knowledge: [], memory: [], taught: { approved: [], mine: [], counts: {} },
     admin: { status: 'pending', items: [], counts: {}, stats: null },
-    models: null,
+    models: null, desktopStatus: null,
   };
 
   const SRC_LABEL = {
@@ -66,7 +66,10 @@
     el.className = 'toast' + (isErr ? ' err' : '');
     el.textContent = msg;
     box.appendChild(el);
-    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .25s'; setTimeout(() => el.remove(), 260); }, ms || 3200);
+    setTimeout(() => {
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 240);
+    }, ms || 3200);
   }
 
   async function api(path, opts) {
@@ -121,6 +124,14 @@
   // --------------------------------------------------------------- 로그인 화면
   function setupLogin() {
     const c = state.config || {};
+    if (c.desktop) {
+      // 로컬 데스크톱(v3): OAuth 대신 이 PC 안의 로컬 계정만 (인터넷 없이도 동작)
+      const sep = $('.oauth-sep'), oa = $('#oauth-login');
+      if (sep) sep.classList.add('hidden');
+      if (oa) oa.classList.add('hidden');
+      const note = $('.login-note');
+      if (note) note.innerHTML = '이 PC 안에서만 저장되고 동작해요. 비밀번호는 해시로만 보관하고, 인터넷이 없어도 그대로 쓸 수 있어요.';
+    }
     const g = $('#btn-google'), d = $('#btn-discord');
     if (g) {
       $('#google-soon').classList.toggle('hidden', !!c.googleLoginEnabled);
@@ -140,7 +151,7 @@
     state.authMode = mode;
     const signup = mode === 'signup';
     $('#login-title').textContent = signup ? '처음 뵙겠어요!' : '다시 만나서 반가워요';
-    $('#login-sub').textContent = signup ? '이름과 비밀번호만 정하면 바로 시작할 수 있어요.' : '이 서버에 저장된 내 계정으로 이어서 시작해요.';
+    $('#login-sub').textContent = signup ? '이름과 비밀번호만 정하면 바로 시작할 수 있어요.' : ((state.config && state.config.desktop) ? '이 PC에 저장된 내 계정으로 이어서 시작해요.' : '이 서버에 저장된 내 계정으로 이어서 시작해요.');
     $('#pw2-wrap').classList.toggle('hidden', !signup);
     $('#btn-auth').textContent = signup ? '계정 만들기' : '로그인';
     $('#btn-mode').textContent = signup ? '← 로그인으로 돌아가기' : '＋ 새 계정 만들기';
@@ -216,7 +227,7 @@
     if (!id) return;
     if (!state.convs.some((c) => c.id === id)) { try { localStorage.removeItem('anything_last_conv'); } catch (e) { /* ignore */ } return; }
     const r = await api('/api/conversations/' + encodeURIComponent(id));
-    if (r.ok) { state.conv = r.conversation; state.messages = r.conversation.messages || []; }
+    if (r.ok) { state.conv = r.conversation; state.messages = r.conversation.messages || []; state.messages.forEach((m) => { state.seen[m.id] = 1; }); }
   }
 
   function rememberConv(id) {
@@ -246,7 +257,7 @@
     const u = state.user;
     const chip = $('#account-chip');
     if (!u) { chip.innerHTML = ''; return; }
-    const sub = (u.provider === 'google' ? 'Google 계정' : u.provider === 'discord' ? 'Discord 계정' : '로컬 계정') + ' · 무제한';
+    const sub = (state.config && state.config.desktop ? '로컬 데스크톱' : (u.provider === 'google' ? 'Google 계정' : u.provider === 'discord' ? 'Discord 계정' : '로컬 계정')) + ' · 무제한';
     chip.innerHTML = `<div class="avatar">${u.picture ? `<img src="${esc(u.picture)}" alt="">` : esc((u.name || '?').slice(0, 1))}</div>
       <div class="who"><div class="nm">${esc(u.name)}</div><div class="sub">${esc(sub)}</div></div>
       <button class="logout" id="btn-logout">로그아웃</button>`;
@@ -316,7 +327,7 @@
     if (view === 'knowledge') { await loadKnowledge(); renderKnowledge(); }
     else if (view === 'memory') { await loadMemory(); renderMemory(); }
     else if (view === 'teach') { await loadTaught(); renderTeach(); }
-    else if (view === 'settings') { await loadModelStats(); renderSettings(); }
+    else if (view === 'settings') { await loadModelStats(); if (state.config && state.config.desktop) await loadDesktopStatus(); renderSettings(); }
     else if (view === 'admin') { await loadAdmin(); renderAdmin(); }
   }
 
@@ -360,8 +371,9 @@
   }
 
   function messageEl(m, isLast) {
+    const enter = state.seen[m.id] ? '' : ' enter';
     if (m.role === 'user') {
-      return `<div class="msg user" data-mid="${esc(m.id)}"><div class="bubble">${esc(m.text)}</div></div>`;
+      return `<div class="msg user${enter}" data-mid="${esc(m.id)}"><div class="bubble">${esc(m.text)}</div></div>`;
     }
     const srcText = m.source || SRC_LABEL[m.source_kind] || '';
     const liked = m.feedback === 'liked';
@@ -372,9 +384,9 @@
     const thinkLabel = `${open ? '생각 과정 접기' : '생각 과정 펼치기'} · 4단계`;
     const pendingBadge = m.taught_status === 'pending' ? '<span class="badge badge-amber ai-pending">승인 대기 중</span>' : '';
     const rowsHtml = showThink ? steps.map((s) => `<div class="think-row"><div class="k">${esc(s.icon || '')} ${esc(s.title)}</div><div class="v">${esc(s.detail)}</div></div>`).join('') : '';
-    const thinkBox = showThink ? `<div class="think-box${open ? '' : ' collapsed'}" data-think="${esc(m.id)}"><h4>생각 과정</h4>${rowsHtml}</div>` : '';
+    const thinkBox = showThink ? `<div class="think-box${open ? '' : ' collapsed'}" data-think="${esc(m.id)}"><div class="think-inner"><h4>생각 과정</h4>${rowsHtml}</div></div>` : '';
     const thinkBtn = showThink ? `<button class="act think-toggle${open ? ' on' : ''}" data-act="think" data-mid="${esc(m.id)}" aria-label="${thinkLabel}" title="${thinkLabel}" aria-expanded="${open}">${ICON.think}</button>` : '';
-    return `<div class="msg ai" data-mid="${esc(m.id)}">
+    return `<div class="msg ai${enter}" data-mid="${esc(m.id)}">
       <div class="bubble">${linkify(esc(m.text))}</div>
       <div class="actions">
         <button class="act" data-act="copy" data-mid="${esc(m.id)}" aria-label="복사" title="복사">${ICON.copy}</button>
@@ -407,7 +419,11 @@
     }
     let lastAi = -1;
     msgs.forEach((m, i) => { if (m.role === 'ai') lastAi = i; });
-    sc.innerHTML = msgs.map((m, i) => messageEl(m, i === lastAi)).join('') + (state.sending ? '<div class="typing" id="typing">아무거나가 생각 중이에요…</div>' : '');
+    const typingHtml = state.sending
+      ? '<div class="typing" id="typing" role="status" aria-label="아무거나가 생각 중이에요"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>아무거나가 생각 중이에요</span></div>'
+      : '';
+    sc.innerHTML = msgs.map((m, i) => messageEl(m, i === lastAi)).join('') + typingHtml;
+    msgs.forEach((m) => { state.seen[m.id] = 1; });     // 방금 들어온 메시지만 등장 애니메이션(.enter)
     sc.scrollTop = sc.scrollHeight;
   }
 
@@ -439,7 +455,7 @@
     state.conv.id = res.conv_id;
     rememberConv(res.conv_id);
     state.messages = state.messages.filter((m) => m.id !== tempUser.id).concat([res.user_message, res.ai_message]);
-    if (res.taught) toast('승인 대기열에 올렸어요! 관리자가 승인하면 모두에게 공유돼요.');
+    if (res.taught) toast((state.config && state.config.desktop) ? '바로 배웠어요! 이제 이 PC의 아무거나가 이 답으로 대답해요.' : '승인 대기열에 올렸어요! 관리자가 승인하면 모두에게 공유돼요.');
     refreshConvs();
     renderMessages();
     if (res.conversation && res.conversation.title) state.conv.title = res.conversation.title;
@@ -455,13 +471,15 @@
     state.conv = r.conversation;
     state.messages = r.conversation.messages || [];
     state.thinkOpen = {};
+    state.seen = {};
+    state.messages.forEach((m) => { state.seen[m.id] = 1; });   // 불러온 지난 대화는 다시 등장 애니메이션 없이
     rememberConv(cid);
     await setView('chat');
     renderConvList();
   }
 
   async function newConv() {
-    state.conv = null; state.messages = []; state.thinkOpen = {};
+    state.conv = null; state.messages = []; state.thinkOpen = {}; state.seen = {};
     rememberConv(null);
     await setView('chat');
     renderConvList();
@@ -489,10 +507,11 @@
   function openFixModal(mid) {
     const m = findMsg(mid);
     if (!m) return;
+    const desktopFix = !!(state.config && state.config.desktop);
     openModal(`<h3>답변 고쳐주기</h3>
-      <p>바른 답을 적으면 승인 대기열에 올라가요. 관리자가 승인하면 모든 사용자에게 이 답으로 공유돼요. (질문과 답 합쳐 120자 이하)</p>
+      <p>${desktopFix ? '바른 답을 적으면 이 PC의 아무거나가 바로 배워요.' : '바른 답을 적으면 승인 대기열에 올라가요. 관리자가 승인하면 모든 사용자에게 이 답으로 공유돼요.'} (질문과 답 합쳐 120자 이하)</p>
       <textarea class="textarea" id="fix-answer" maxlength="110">${esc(m.text)}</textarea>
-      <div class="modal-ops"><button class="btn btn-subtle" data-close="1">취소</button><button class="btn btn-primary" id="fix-submit">승인 요청하기</button></div>`);
+      <div class="modal-ops"><button class="btn btn-subtle" data-close="1">취소</button><button class="btn btn-primary" id="fix-submit">${desktopFix ? '고치기' : '승인 요청하기'}</button></div>`);
     $('#fix-submit').addEventListener('click', async () => {
       const answer = $('#fix-answer').value.trim();
       if (!answer) { toast('고칠 답을 적어 주세요.', true); return; }
@@ -627,17 +646,18 @@
   function renderTeach() {
     const mine = state.taught.mine || [], approved = state.taught.approved || [];
     const isAdmin = state.user && state.user.isAdmin;
+    const desk = !!(state.config && state.config.desktop);
     const mineCards = mine.length ? mine.map((t) => {
       const st = STATUS_LABEL[t.status] || ['대기', 'badge-gray'];
       return `<div class="row-card">
         <div class="grow">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="q">Q. ${esc(t.q)}</span><span class="badge ${st[1]}">${st[0]}</span><span class="badge badge-gray">${esc(KIND_LABEL[t.kind] || t.kind)}</span></div>
           <div class="a">A. ${esc(t.a)}</div>
-          <div class="meta">${esc(relTime(t.updated_at))} · ${t.status === 'approved' ? '모든 사용자에게 공유 중' : t.status === 'pending' ? '관리자 승인을 기다리는 중' : '관리자가 반려했어요'}</div>
+          <div class="meta">${esc(relTime(t.updated_at))} · ${t.status === 'approved' ? (desk ? '이 PC에 저장되어 바로 반영돼요' : '모든 사용자에게 공유 중') : t.status === 'pending' ? '관리자 승인을 기다리는 중' : '관리자가 반려했어요'}</div>
         </div>
         <div class="ops">${t.status !== 'approved' ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" data-withdraw="${esc(t.id)}">내리기</button>` : ''}</div>
       </div>`;
-    }).join('') : '<div class="card muted" style="text-align:center;padding:22px">아직 올린 가르침이 없어요. 위에서 질문과 답을 적어 승인을 요청해 보세요.</div>';
+    }).join('') : `<div class="card muted" style="text-align:center;padding:22px">아직 올린 가르침이 없어요. 위에서 질문과 답을 적어 ${desk ? '저장해 보세요.' : '승인을 요청해 보세요.'}</div>`;
     const approvedCards = approved.length ? approved.map((t) => `
       <div class="row-card">
         <div class="grow">
@@ -654,8 +674,8 @@
         <label class="field-label" for="teach-a">답변</label>
         <textarea class="textarea" id="teach-a" placeholder="예: 100% 내 컴퓨터에서 직접 학습하고, 모르면 솔직하게 말해요." maxlength="110"></textarea>
         <div class="row-between" style="margin-top:12px">
-          <button class="btn btn-primary" id="teach-save">저장하고 승인 요청</button>
-          <span class="muted" style="font-size:11.5px">합쳐서 120자 이하 · 승인되면 모든 계정에 공유돼요</span>
+          <button class="btn btn-primary" id="teach-save">${desk ? '저장하고 바로 배우기' : '저장하고 승인 요청'}</button>
+          <span class="muted" style="font-size:11.5px">${desk ? '합쳐서 120자 이하 · 저장하면 이 PC의 아무거나가 바로 배워요' : '합쳐서 120자 이하 · 승인되면 모든 계정에 공유돼요'}</span>
         </div>
       </div>
       <div class="section-label"><span>내가 올린 가르침 · ${mine.length}개 (승인 대기 ${(state.taught.counts && state.taught.counts.minePending) || 0})</span><span class="muted" style="font-weight:600">승인 대기 중 · 승인됨 · 반려됨</span></div>
@@ -697,9 +717,15 @@
     if (t.ok) state.models.taughtApproved = t.count;
   }
 
+  async function loadDesktopStatus() {
+    const r = await api('/api/desktop/status');
+    if (r && r.ok) state.desktopStatus = r;
+  }
+
   function renderSettings() {
     const s = state.settings, c = state.config || {}, m = (c.model || {});
     const u = state.user;
+    const ds = state.desktopStatus || {};
     const taught = (state.taught.counts && state.taught.counts.approved) || (state.models && state.models.taughtApproved) || 0;
     const rss = (state.models && state.models.rss_mb) || (state.health && state.health.rss_mb) || '-';
     const paramsM = m.params ? (m.params / 1000000).toFixed(2) : '2.05';
@@ -736,20 +762,38 @@
         <div class="model-line muted" style="margin-top:10px">웹 서버(무료 512MB)에서는 '다시 학습하기' 대신 <b>승인된 가르침</b>으로 공용 두뇌가 자라요. Windows 데스크톱 앱에서는 '지금 다시 학습하기'를 그대로 쓸 수 있어요.</div>
       </div>
 
+      ${c.desktop ? `<div class="set-section">데스크톱 앱</div>
+      <div class="card">
+        <div class="model-title">아무거나 v3.0 · 웹 엔진 UI (무깜빡임 · 애니메이션)</div>
+        <div class="model-line">내 PC의 로컬 서버${ds.url ? ` (${esc(ds.url)})` : ''}에서 돌고, 화면은 Edge/Chrome 앱 창(HTML/CSS/JS)으로 그려요. tkinter 없이 부드럽게 60fps로 움직여요.</div>
+        <div class="model-line muted">${ds.online ? '● 온라인 — 공용 서버(amugeona.onrender.com)와 동기화할 수 있어요' : '○ 오프라인 — 이 PC에 저장된 기억과 지식만으로도 그대로 동작해요'}${ds.lastSync ? ' · 마지막 동기화 ' + esc(String(ds.lastSync).replace('T', ' ')) : ''}${ds.updateAvailable ? ' · 새 버전(' + esc(ds.remoteVersion || '') + ') 있어요' : ''}</div>
+        <div class="btn-row" style="margin-top:10px"><button class="btn btn-primary" id="desk-sync">공용 가르침·지식 동기화</button></div>
+        ${ds.dataDir ? `<div class="model-line muted" style="margin-top:10px">데이터 폴더: ${esc(ds.dataDir)}</div>` : ''}
+      </div>` : ''}
+
       <div class="set-section">계정 · 로그인</div>
       <div class="card">
         <div class="acct-big"><div class="avatar">${u.picture ? `<img src="${esc(u.picture)}" alt="">` : esc((u.name || '?').slice(0, 1))}</div>
           <div><div class="nm">${esc(u.name)}<span class="prov ${provClass}">${provLabel}</span></div><div class="sub">${u.email ? esc(u.email) + ' · ' : ''}${u.provider === 'local' ? '로컬 계정 (아이디·비밀번호, 비밀번호는 해시로만 보관)' : provLabel + ' OAuth2 계정'} · 사용량 제한 0</div></div>
           <button class="btn btn-subtle btn-sm" id="btn-logout2" style="margin-left:auto">로그아웃</button></div>
-        <div class="oauth-sep"><span>다른 계정으로 로그인</span></div>
+        ${c.desktop ? `<p class="oauth-hint" style="margin-top:12px">🔒 로컬 데스크톱 모드 — 계정·대화·기억·지식이 이 PC에만 저장되고 바깥으로 보내지 않아요. 가르친 답도 이 PC에서 바로 반영돼요.</p>` : `<div class="oauth-sep"><span>다른 계정으로 로그인</span></div>
         <div class="oauth-btn google" data-oauth="google" role="button" tabindex="0" style="cursor:pointer">${GOOGLE_SVG}<span>Google로 로그인</span>${c.googleLoginEnabled ? '' : '<span class="soon">설정 대기 중</span>'}</div>
         <p class="oauth-hint">${esc(c.googleHint || '')}</p>
         <div class="oauth-btn discord" data-oauth="discord" role="button" tabindex="0" style="cursor:pointer">${DISCORD_SVG}<span>Discord로 로그인</span>${c.discordLoginEnabled ? '' : '<span class="soon">설정 대기 중</span>'}</div>
         <p class="oauth-hint">${esc(c.discordHint || '')}</p>
-        <p class="oauth-hint">로그인 키가 꺼져 있어도 로컬 계정은 바로 쓸 수 있어요. 키를 켜는 방법은 <b>OAUTH_SETUP.md</b>에 정리되어 있어요.</p>
+        <p class="oauth-hint">로그인 키가 꺼져 있어도 로컬 계정은 바로 쓸 수 있어요. 키를 켜는 방법은 <b>OAUTH_SETUP.md</b>에 정리되어 있어요.</p>`}
       </div>`;
     bindSwitches();
     bindOAuthButtons();
+    const dSync = $('#desk-sync');
+    if (dSync) dSync.addEventListener('click', async () => {
+      dSync.disabled = true;
+      const r = await api('/api/desktop/sync', { method: 'POST', body: {} });
+      dSync.disabled = false;
+      if (!r.ok) toast(r.message || '지금은 오프라인이에요. 인터넷이 될 때 다시 시도해 주세요.', true, 4200);
+      else toast(`공용 가르침 ${r.taught}쌍 · 지식 ${r.knowledge}개를 받았어요.`);
+      await loadDesktopStatus(); renderSettings();
+    });
     const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); state.user = null; state.conv = null; state.messages = []; showLogin(); };
     $('#btn-logout2').addEventListener('click', logout);
     $$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => saveSetting('theme', b.dataset.themeSet)));
@@ -937,17 +981,36 @@
         const msgs = state.messages; let lastAi = -1; msgs.forEach((x, i) => { if (x.role === 'ai') lastAi = i; });
         const cur = (mid in state.thinkOpen) ? state.thinkOpen[mid] : (msgs[lastAi] && msgs[lastAi].id === mid);
         state.thinkOpen[mid] = !cur;
-        renderMessages();
+        // DOM 을 다시 그리지 않고 클래스만 바꿔 CSS 아코디언 전환이 끊기지 않게 함
+        const box = $$('.think-box').find((b) => b.dataset.think === mid);
+        if (box) {
+          box.classList.toggle('collapsed', cur);
+          act.classList.toggle('on', !cur);
+          const lbl = `${!cur ? '생각 과정 접기' : '생각 과정 펼치기'} · 4단계`;
+          act.setAttribute('aria-label', lbl); act.setAttribute('title', lbl); act.setAttribute('aria-expanded', String(!cur));
+        } else {
+          renderMessages();
+        }
       }
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); toggleQuickMenu(false); } });
   }
 
   // --------------------------------------------------------------- 시작
+  function setupDesktopHeartbeat() {
+    // 로컬 데스크톱(v3): 창이 살아 있는 동안 하트비트를 보내고, 창을 닫으면 로컬 서버가 스스로 정리돼요.
+    document.title = '아무거나';
+    const beat = () => { try { fetch('/api/desktop/heartbeat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desktop': '1' }, body: '{}', keepalive: true }).then((r) => r.text()).catch(() => {}); } catch (e) { /* ignore */ } };
+    beat();
+    setInterval(beat, 5000);
+    window.addEventListener('pagehide', () => { try { navigator.sendBeacon('/api/desktop/bye?desktop=1', new Blob(['{}'], { type: 'application/json' })); } catch (e) { /* ignore */ } });
+  }
+
   async function boot() {
     bindGlobal();
     state.config = await api('/api/config');
     if (!state.config || !state.config.ok && !state.config.app) state.config = state.config || {};
+    if (state.config && state.config.desktop) setupDesktopHeartbeat();
     handleAuthParams();
     const me = await api('/api/auth/me');
     if (me && me.user) { state.user = me.user; await enterApp(); }

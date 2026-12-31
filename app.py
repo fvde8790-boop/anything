@@ -183,13 +183,15 @@ def create_app(config=None):
     discord_redirect = cfg.get("DISCORD_REDIRECT_URI", _env("DISCORD_REDIRECT_URI"))
     public_url = cfg.get("PUBLIC_URL", _env("PUBLIC_URL")).rstrip("/")
     seed_taught = cfg.get("SEED_TAUGHT", True)
+    # 데스크톱 v3(내 PC의 로컬 서버) 모드: 관리자 승인 없이 내가 가르친 답을 바로 배우고, 모든 로컬 계정이 관리자예요.
+    desktop = bool(cfg.get("DESKTOP", _env("ANYTHING_DESKTOP") == "1"))
 
     store = Store(db_url, sqlite_path)
     ctx = {
         "store": store, "secret": secret.encode("utf-8"), "admin_token": admin_token, "admin_emails": admin_emails,
         "google": (google_id, google_secret, google_redirect), "discord": (discord_id, discord_secret, discord_redirect),
         "public_url": public_url, "pairs_cache": {}, "starter": None, "corpus": None, "brain": None,
-        "weights": cfg.get("WEIGHTS", WEIGHTS),
+        "weights": cfg.get("WEIGHTS", WEIGHTS), "desktop": desktop,
     }
     _ACTIVE.clear()
     _ACTIVE.update(ctx)
@@ -267,6 +269,8 @@ def create_app(config=None):
     def is_admin(user, sess):
         if not user:
             return False
+        if ctx.get("desktop"):      # 로컬 데스크톱: 내 PC의 계정 = 관리자
+            return True
         if user.get("is_admin"):
             return True
         return bool(sess and sess.get("admin_authed"))
@@ -415,8 +419,14 @@ def create_app(config=None):
 
     def submit_q(user, q, a, kind):
         row = store.submit_taught(q, a, user["id"], user["name"], kind)
+        if ctx.get("desktop") and row and row["status"] != "approved":
+            store.approve_taught(row["id"], "데스크톱 즉시 반영")
+            row = store.get_taught(row["id"]) or row
         return {"id": row["id"], "q": row["q"], "a": row["a"], "kind": row["kind"], "status": row["status"],
                 "created_at": row["created_at"], "updated_at": row["updated_at"]}
+
+    def _auto():
+        return bool(ctx.get("desktop"))
 
     def do_fix(user, conv_id, new_answer, msg_id=None):
         ai_msg, user_msg = store.last_ai_message(user["id"], conv_id)
@@ -440,10 +450,13 @@ def create_app(config=None):
         if len(common.clean(q)) + len(new_answer) > 120:
             return None, "질문과 답을 합쳐 120자 이하로 적어 주세요."
         sub = submit_q(user, q, new_answer, "fix")
+        auto = _auto()
         updated = store.update_message(user["id"], ai_msg["id"], text=new_answer, feedback="fixed",
-                                       source="내가 고친 답(승인 대기 중)", source_kind="pending",
+                                       source="내가 고친 답" if auto else "내가 고친 답(승인 대기 중)",
+                                       source_kind="taught" if auto else "pending",
                                        taught_id=sub["id"], taught_status=sub["status"])
-        return {"submission": sub, "message": updated, "note": "고친 답을 승인 대기열에 올렸어요! 관리자가 승인하면 모든 사용자에게 배워요."}, None
+        note = ("고친 답을 바로 배웠어요!" if auto else "고친 답을 승인 대기열에 올렸어요! 관리자가 승인하면 모든 사용자에게 배워요.")
+        return {"submission": sub, "message": updated, "note": note}, None
 
     def do_like(user, conv_id, msg_id=None):
         ai_msg, user_msg = store.last_ai_message(user["id"], conv_id)
@@ -465,9 +478,13 @@ def create_app(config=None):
             updated = store.update_message(user["id"], ai_msg["id"], feedback="liked")
             return {"submission": None, "message": updated, "note": "좋아요! 긴 지식은 이미 공용 저장소에 있어요."}, None
         sub = submit_q(user, user_msg["text"], text, "like")
-        updated = store.update_message(user["id"], ai_msg["id"], feedback="liked", source="좋아요로 강화한 답(승인 대기 중)",
-                                       source_kind="pending", taught_id=sub["id"], taught_status=sub["status"])
-        return {"submission": sub, "message": updated, "note": "좋아요! 이 답을 승인 대기열에 올렸어요. 관리자가 승인하면 모두에게 공유돼요."}, None
+        auto = _auto()
+        updated = store.update_message(user["id"], ai_msg["id"], feedback="liked",
+                                       source=("좋아요로 강화한 답" if auto else "좋아요로 강화한 답(승인 대기 중)"),
+                                       source_kind=("taught" if auto else "pending"),
+                                       taught_id=sub["id"], taught_status=sub["status"])
+        note = ("좋아요! 이 답을 바로 배웠어요." if auto else "좋아요! 이 답을 승인 대기열에 올렸어요. 관리자가 승인하면 모두에게 공유돼요.")
+        return {"submission": sub, "message": updated, "note": note}, None
 
     def handle_command(user, conv, text, settings):
         """'/' 명령 → {text, source, meta}."""
@@ -492,7 +509,8 @@ def create_app(config=None):
                     sub = submit_q(user, q, a, "teach")
                 except StoreError as e:
                     return {"text": str(e), "source": "명령", "meta": {"taught": False}}
-                return {"text": "가르칠 내용을 승인 대기열에 올렸어요! 관리자가 승인하면 모든 사용자에게 공유돼요.",
+                return {"text": ("바로 배웠어요! 이제 이 PC의 아무거나가 이 답으로 대답해요." if _auto() else
+                                  "가르칠 내용을 승인 대기열에 올렸어요! 관리자가 승인하면 모든 사용자에게 공유돼요."),
                         "source": "명령", "meta": {"taught": True, "submission": sub}}
             return {"text": "가르치기 창에서 질문과 답을 적어 주세요. 또는 '/가르치기 질문|답'처럼 한 줄로 보내도 돼요.", "source": "명령", "meta": {}}
         if cmd == "/검색":
@@ -614,7 +632,7 @@ def create_app(config=None):
             "persistent": store.kind == "postgres",
             "engine": "numpy", "model": model,
             "googleLogin": google_cfg()["enabled"], "discordLogin": discord_cfg()["enabled"],
-            "adminConfigured": bool(ctx["admin_token"] or ctx["admin_emails"]),
+            "adminConfigured": bool(ctx["admin_token"] or ctx["admin_emails"]), "desktop": bool(ctx.get("desktop")),
             "users": store.count_users(), "taughtApproved": len(store.approved_taught()),
             "taughtPending": len(store.list_taught("pending")),
             "knowledge": len(store.knowledge_all()),
@@ -645,7 +663,8 @@ def create_app(config=None):
                             "Discord 로그인 키(DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET) 설정 대기 중 — 로컬 계정으로 로그인할 수 있어요."),
             "adminConfigured": bool(ctx["admin_token"] or ctx["admin_emails"]),
             "adminTokenEnabled": bool(ctx["admin_token"]),
-            "features": {"기억": True, "지식창고": True, "가르치기": "관리자 승인제", "생각과정": "4단계",
+            "desktop": bool(ctx.get("desktop")),
+            "features": {"기억": True, "지식창고": True, "가르치기": ("즉시 반영(로컬)" if ctx.get("desktop") else "관리자 승인제"), "생각과정": "4단계",
                          "영크크모드": True, "자동위키검색": True, "외부AI_API": False, "이미지생성": False},
             "defaultSettings": DEFAULT_SETTINGS,
             "starterCount": len(ctx["starter"]) if ctx["starter"] is not None else len(common.load_starter_pairs()),
@@ -1055,8 +1074,12 @@ def create_app(config=None):
         if len(common.clean(q)) + len(a) > 120:
             return api_error("too_long", "질문과 답을 합쳐 120자 이하로 적어 주세요.", 400)
         row = store.submit_taught(q, a, request.user["id"], request.user["name"], "teach")
-        return jsonify({"ok": True, "submission": _taught_public(row, include_author=False),
-                        "message": "가르칠 내용을 승인 대기열에 올렸어요! 관리자가 승인하면 모든 사용자에게 공유돼요."}), 201
+        if _auto() and row and row["status"] != "approved":
+            store.approve_taught(row["id"], "데스크톱 즉시 반영")
+            row = store.get_taught(row["id"]) or row
+        msg = ("가르친 내용을 바로 배웠어요! 이제 이 PC의 아무거나가 이 답으로 대답해요." if _auto() else
+               "가르칠 내용을 승인 대기열에 올렸어요! 관리자가 승인하면 모든 사용자에게 공유돼요.")
+        return jsonify({"ok": True, "submission": _taught_public(row, include_author=False), "message": msg}), 201
 
     @app.delete("/api/taught/<tid>")
     @require_auth

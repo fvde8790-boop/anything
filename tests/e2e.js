@@ -98,6 +98,7 @@ async function startServer() {
     // 미설정 OAuth 클릭 → 토스트 안내, 페이지 이동 없음
     await click('#btn-google'); await sleep(300);
     ok((await toastText()).includes('설정 대기 중') || (await toastText()).includes('GOOGLE_CLIENT_ID'), 'Google 미설정 클릭 → 안내 토스트');
+    ok(await page.$eval('#toasts .toast', (el) => getComputedStyle(el).animationName === 'toastIn'), '토스트 페이드+스케일 등장 애니메이션(toastIn)');
     ok(page.url().startsWith(BASE + '/') && !page.url().includes('/api/auth/'), 'Google 미설정 클릭 → 페이지 이동 없음');
     await sleep(3300);
 
@@ -122,17 +123,32 @@ async function startServer() {
     ok(await page.$eval('#btn-menu', (el) => getComputedStyle(el).display !== 'none'), '데스크톱 상단 원형 메뉴 버튼 표시');
     ok(await $exists('#btn-new-top') && await $exists('#btn-quick'), '상단 플로팅 pill: 새 대화·빠른 메뉴');
     ok(await page.$eval('#top-pill', (el) => parseInt(getComputedStyle(el).borderRadius, 10) >= 99), '상단 컨트롤 pill 라운드');
-    // 데스크톱 메뉴 버튼 → 사이드바 접기/펼치기
-    await click('#btn-menu'); await sleep(250);
-    ok(await page.$eval('#sidebar', (el) => getComputedStyle(el).display === 'none'), '데스크톱 메뉴 버튼 → 사이드바 접기');
-    await click('#btn-menu'); await sleep(250);
-    ok(await page.$eval('#sidebar', (el) => getComputedStyle(el).display !== 'none'), '데스크톱 메뉴 버튼 → 사이드바 펼치기');
+    // 데스크톱 메뉴 버튼 → 사이드바 접기/펼치기 (display:none 대신 폭을 부드럽게 줄이는 슬라이드)
+    await click('#btn-menu'); await sleep(420);
+    ok(await page.$eval('#sidebar', (el) => { const s = getComputedStyle(el); return s.width === '0px' && s.transitionProperty.includes('width') && s.opacity === '0'; }), '데스크톱 메뉴 버튼 → 사이드바 부드럽게 접기(width 전환 · 폭 0)');
+    await click('#btn-menu'); await sleep(420);
+    ok(await page.$eval('#sidebar', (el) => el.getBoundingClientRect().width > 200 && getComputedStyle(el).display !== 'none'), '데스크톱 메뉴 버튼 → 사이드바 펼치기');
+
+    // ============================================================ 2b. 애니메이션 자산 (60fps CSS 모션)
+    console.log('\n[2b] 애니메이션 자산');
+    const kf = await page.evaluate(() => { const out = []; for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; } for (const r of rules) if (r.type === CSSRule.KEYFRAMES_RULE) out.push(r.name); } return out; });
+    ok(['msgIn', 'dotBounce', 'menuIn', 'modalIn', 'fadeIn', 'toastIn'].every((n) => kf.includes(n)), '핵심 @keyframes 6종 존재(msgIn·dotBounce·menuIn·modalIn·fadeIn·toastIn)', kf.join(','));
+    const rm = await page.evaluate(() => { for (const sh of document.styleSheets) { try { for (const r of sh.cssRules) if (r.type === CSSRule.MEDIA_RULE && (r.conditionText || '').includes('prefers-reduced-motion: reduce')) return r.cssText; } catch (e) { /* skip */ } } return ''; });
+    ok(rm.includes('animation-duration') && rm.includes('transition-duration'), 'prefers-reduced-motion: reduce 규칙 존재');
+    // 타이핑 점 관찰자 설치 (응답이 빨리 와도 놓치지 않게 DOM 변화를 기록)
+    await page.evaluate(() => { window.__anim = { typing: null, typingAnim: '', typingDots: 0 }; const mo = new MutationObserver(() => { const dots = document.querySelectorAll('#typing .typing-dots i'); if (dots.length && !window.__anim.typing) { window.__anim.typing = true; window.__anim.typingDots = dots.length; window.__anim.typingAnim = getComputedStyle(dots[0]).animationName; } }); mo.observe(document.body, { childList: true, subtree: true }); });
 
     // ============================================================ 3. 채팅 + 생각 과정 4단계 아코디언
     console.log('\n[3] 채팅·생각 과정');
     await page.type('#chat-input', '한글이 뭐야?');
     await click('#chat-send');
+    let typingInfo = null;
+    for (let i = 0; i < 60 && !typingInfo; i++) { typingInfo = await page.evaluate(() => (window.__anim && window.__anim.typing ? Object.assign({}, window.__anim) : null)); if (!typingInfo) await sleep(50); }
+    ok(!!typingInfo && typingInfo.typingDots === 3 && typingInfo.typingAnim === 'dotBounce', '응답 대기 중 점 3개 바운스 타이핑 표시(dotBounce)', JSON.stringify(typingInfo));
     await page.waitForFunction(() => document.querySelectorAll('.msg.ai .bubble').length >= 1 && !document.querySelector('#typing'), { timeout: 30000 });
+    const entrance = await page.$$eval('.msg.enter', (els) => els.map((e) => { const s = getComputedStyle(e); return { role: e.classList.contains('user') ? 'user' : 'ai', anim: s.animationName, dur: s.animationDuration, ease: s.animationTimingFunction }; }));
+    ok(entrance.length >= 2 && entrance.every((e) => e.anim === 'msgIn' && e.dur === '0.22s') && entrance.some((e) => e.role === 'ai') && entrance.some((e) => e.role === 'user'), '새 메시지 페이드+슬라이드 등장(msgIn · 220ms · 사용자+AI)', JSON.stringify(entrance));
+    ok(entrance.some((e) => e.ease.includes('cubic-bezier(0.22, 1, 0.36, 1)')), '메시지 등장 이징 cubic-bezier(.22,1,.36,1)', entrance[0] && entrance[0].ease);
     await sleep(300);
     const aiText = await $text('.msg.ai .bubble');
     ok(aiText.includes('한글') && aiText.includes('훈민정음'), '위키백과 요약 답변', aiText.slice(0, 40));
@@ -146,6 +162,9 @@ async function startServer() {
     ok(rows.map((r) => r.k.split(' ')[0]).join('') === '①②③④', '단계 아이콘 ①②③④', rows.map((r) => r.k).join(' / '));
     ok(rows.every((r) => r.v.length > 3), '4단계 모두 설명이 채워짐', JSON.stringify(rows));
     ok((await $text('.think-box h4')) === '생각 과정', '아코디언 제목 "생각 과정"');
+    ok(await page.$eval('.think-box', (el) => { const s = getComputedStyle(el); return s.transitionProperty.includes('grid-template-rows') && s.transitionDuration.includes('0.28s'); }), '생각 과정 아코디언 부드러운 높이 전환(grid-template-rows · 0.28s)');
+    const micro = await page.evaluate(() => { const pick = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).transitionProperty : null; }; return { pill: pick('#btn-quick'), act: pick('.msg.ai .act'), send: pick('#chat-send'), round: pick('#btn-menu') }; });
+    ok(['pill', 'act', 'send', 'round'].every((k) => micro[k] && micro[k].includes('transform')), '플로팅 pill·액션·전송·메뉴 버튼 마이크로 모션(transform 전환)', JSON.stringify(micro));
     const acts = await page.$$eval('.msg.ai .actions .act', (els) => els.map((e) => ({ label: e.getAttribute('aria-label') || '', svg: !!e.querySelector('svg') })));
     ok(acts.length === 4 && acts.every((a) => a.svg) && acts.some((a) => a.label.includes('복사')) && acts.some((a) => a.label.includes('좋아요')) && acts.some((a) => a.label.includes('고쳐주기')) && acts.some((a) => a.label.includes('생각 과정')), '답변 아래 아이콘 액션 행(복사·좋아요·고쳐주기·생각 과정)', JSON.stringify(acts));
     const uiTheme = await page.evaluate(() => document.documentElement.dataset.theme);
@@ -169,17 +188,25 @@ async function startServer() {
     // 상단 ⋯ 빠른 메뉴
     await click('#btn-quick'); await sleep(150);
     ok(await page.$eval('#quick-menu', (el) => !el.classList.contains('hidden')), '⋯ 클릭 → 빠른 메뉴 열림');
+    ok(await page.$eval('#quick-menu', (el) => getComputedStyle(el).animationName === 'menuIn'), '빠른 메뉴 페이드+스케일 등장(menuIn)');
     const qItems = await page.$$eval('#quick-menu .quick-item', (els) => els.map((e) => e.innerText.trim()));
     ok(['지식 창고', '기억 창고', '가르치기', '설정', '관리자'].every((x) => qItems.some((n) => n.includes(x))) && qItems.some((n) => n.includes('다크 모드로')), '빠른 메뉴 항목(지식·기억·가르치기·설정·관리자·테마)', qItems.join(','));
     await page.keyboard.press('Escape'); await sleep(150);
     ok(await page.$eval('#quick-menu', (el) => el.classList.contains('hidden')), 'Esc → 빠른 메뉴 닫힘');
 
-    // 아코디언 접기/펼치기
-    await click('.think-toggle'); await sleep(150);
-    ok(await page.$eval('.think-box', (el) => el.classList.contains('collapsed')), '생각 과정 접기 동작');
+    // 아코디언 접기/펼치기 (높이가 부드럽게 0으로 줄어듦)
+    await click('.think-toggle'); await sleep(420);
+    ok(await page.$eval('.think-box', (el) => el.classList.contains('collapsed') && el.offsetHeight <= 2 && getComputedStyle(el).opacity === '0'), '생각 과정 접기 동작(부드럽게 접혀 높이 0)');
     ok((await page.$eval('.think-toggle', (el) => el.getAttribute('aria-label') || '')).includes('펼치기'), '접힘 라벨 "생각 과정 펼치기"');
-    await click('.think-toggle'); await sleep(150);
-    ok(await page.$eval('.think-box', (el) => !el.classList.contains('collapsed')), '생각 과정 다시 펼치기');
+    await click('.think-toggle'); await sleep(420);
+    ok(await page.$eval('.think-box', (el) => !el.classList.contains('collapsed') && el.offsetHeight > 40 && getComputedStyle(el).opacity === '1'), '생각 과정 다시 펼치기(부드럽게 펼쳐짐)');
+
+    // 고쳐주기 모달: 페이드+스케일 등장
+    await click('.msg.ai .act[data-act="fix"]'); await sleep(80);
+    const mAnim = await page.evaluate(() => { const m = document.querySelector('#modal-root .modal'); const b = document.querySelector('#modal-root .modal-bg'); return m && b ? { modal: getComputedStyle(m).animationName, bg: getComputedStyle(b).animationName } : null; });
+    ok(mAnim && mAnim.modal === 'modalIn' && mAnim.bg === 'fadeIn', '모달 페이드+스케일 등장(modalIn · fadeIn)', JSON.stringify(mAnim));
+    await click('#modal-root [data-close]'); await sleep(80);
+    ok(!(await $exists('#modal-root .modal')), '모달 취소 닫기');
 
     // ⋯ 빠른 메뉴로 지식 창고 이동 → 대화로 복귀
     await click('#btn-quick'); await sleep(150);
@@ -439,8 +466,16 @@ async function startServer() {
     ok(over3 <= 0, '모바일 로그인 가로 넘침 없음', 'overflow=' + over3);
     await page.screenshot({ path: path.join(DOWNLOADS, 'anything_web_mobile_login.png') });
 
-    // ============================================================ 11. 콘솔 오류
-    console.log('\n[11] 콘솔 오류');
+    // ============================================================ 11. 모션 최소화(prefers-reduced-motion) 존중
+    console.log('\n[11] prefers-reduced-motion 존중');
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await sleep(100);
+    const red = await page.evaluate(() => { const d = document.createElement('div'); d.className = 'msg enter'; document.body.appendChild(d); const a = getComputedStyle(d).animationDuration; d.remove(); const b = getComputedStyle(document.querySelector('#btn-auth')).transitionDuration; return { anim: a, trans: b }; });
+    ok(parseFloat(red.anim) <= 0.0011 && parseFloat(red.trans) <= 0.0011, 'prefers-reduced-motion: reduce → 등장 애니메이션·전환 즉시(0.001s)', JSON.stringify(red));
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+
+    // ============================================================ 12. 콘솔 오류
+    console.log('\n[12] 콘솔 오류');
     ok(consoleErrors.length === 0, '페이지/콘솔 오류 0건 (의도한 비관리자 403 응답 제외)', consoleErrors.slice(0, 5).join(' | '));
 
   } catch (e) {

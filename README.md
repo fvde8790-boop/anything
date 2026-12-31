@@ -34,8 +34,9 @@ anything-web/
     corpus.csv      기본 대화 말뭉치 11,823쌍 (songys/Chatbot_data, MIT)
     data.txt        v2 공용 가르침 35쌍 → 첫 실행 때 승인분으로 시드
     anything_weights.npz   anything.pt 가중치 (float32, 8.2MB)
-  static/           index.html · style.css · app.js · icon.svg
-  tests/            test_api.py (unittest 31) · e2e.js (puppeteer 126)
+  static/           index.html · style.css · app.js · icon.svg (v3.1 미니멀 UI + 60fps CSS 애니메이션)
+  desktop.py        Windows 데스크톱 v3 런처 — 로컬 서버(127.0.0.1) + Edge/Chrome --app 창(pywebview 있으면 우선) · 하트비트 종료 · 온라인 동기화(오프라인 안전) · v2 자료 이전
+  tests/            test_api.py (unittest 34) · test_desktop.py (unittest 4) · e2e.js (puppeteer 138) · e2e_desktop.js (puppeteer 37)
   tools/            export_npz.py (anything.pt → npz) · verify_brain.py (torch 대비 검증)
   requirements.txt · render.yaml · Procfile
   README.md · OAUTH_SETUP.md
@@ -97,13 +98,19 @@ anything-web/
 ```bash
 pip install -r requirements.txt
 python3 app.py                          # http://127.0.0.1:8000 (기본 포트 8000, PORT 로 변경)
-python3 tests/test_api.py               # API·격리·OAuth(모의)·승인 흐름 31개
+python3 tests/test_api.py               # API·격리·OAuth(모의)·승인 흐름·데스크톱 모드 34개
+python3 tests/test_desktop.py           # 데스크톱 런처: v2 자료 이전 · 온라인 동기화 · 오프라인 안전 4개
+python3 desktop.py --selfcheck          # 임시 DB 로 두뇌·로그인·대화·로컬 가르치기 자가 점검
+python3 desktop.py --no-window          # 로컬 데스크톱 서버만 (테스트용)
 LD_LIBRARY_PATH=/workspace/work/chromedeps/root/usr/lib/x86_64-linux-gnu \
-  /workspace/work/node/bin/node tests/e2e.js   # 헤드리스 Chromium E2E 126개 + 스크린샷
+  /workspace/work/node/bin/node tests/e2e.js   # 헤드리스 Chromium E2E 138개 + 스크린샷
+LD_LIBRARY_PATH=/workspace/work/chromedeps/root/usr/lib/x86_64-linux-gnu APPDIR="$PWD" \
+  /workspace/work/node/bin/node tests/e2e_desktop.js   # 데스크톱 로컬 서버 + 애니메이션 UI E2E 37개
 ```
 E2E는 서버를 직접 띄우고(임시 SQLite + `ADMIN_TOKEN` + 위키 고정 문서) 데스크톱 1280×800·모바일 390×844 화면,
 `downloads/anything_web_{login,chat,settings,admin,mobile_chat,mobile_settings,mobile_login}.png` 와
 ChatGPT형 미니멀 UI 캡처 `downloads/anything_web_v31_{desktop,mobile}_chat.png` 를 저장합니다.
+데스크톱 E2E는 `desktop.py` 로컬 서버를 띄워 `downloads/amugeona_v3_{desktop_animated,mobile_animated,desktop_settings}.png` 를 저장합니다.
 
 ### UI 메모 (v3.1 미니멀 채팅)
 - 색은 그대로: 라이트 `#f4f3fb`/흰 카드 · 보라 `#6d4aff` · 다크 모드 토글.
@@ -111,13 +118,25 @@ ChatGPT형 미니멀 UI 캡처 `downloads/anything_web_v31_{desktop,mobile}_chat
 - 사용자 메시지만 오른쪽 22px 라운드 보라 말풍선.
 - 상단: 원형 메뉴 버튼 + 플로팅 pill(새 대화 · ⋯ 빠른 메뉴: 지식·기억·가르치기·설정·관리자·테마). 제목·부제·뱃지는 채팅에서 숨기고 설정·관리자 화면에서만 표시.
 - 하단: 28px 라운드 플로팅 pill 입력창(placeholder `아무거나에게 물어보세요`) + 원형 보내기 버튼, iPhone safe-area 패딩.
+- **모션(60fps · GPU 합성)**: `transform`·`opacity`·`grid-template-rows` 만 사용해 깜빡임 없이 부드럽게.
+  - 새 메시지 등장 `msgIn`(.22s `cubic-bezier(.22,1,.36,1)`, opacity 0→1 + translateY 8px→0) — 방금 온 메시지에만 `.msg.enter`
+  - 응답 대기 타이핑 점 3개 `dotBounce`(보라·핑크·노랑, 1.05s)
+  - 생각 과정 아코디언 `grid-template-rows 1fr↔0fr` + opacity(.28s) — DOM 재렌더 없이 클래스만 토글
+  - 버튼 마이크로 모션(`scale(.96)`/hover `scale(1.06)`, `cubic-bezier(.34,1.56,.64,1)`), 모달 `modalIn`+`fadeIn`, 빠른 메뉴 `menuIn`, 토스트 `toastIn`+`.out`, 모바일 드로어·데스크톱 사이드바 폭 슬라이드
+  - `@media (prefers-reduced-motion: reduce)` 에서 모든 애니메이션·전환을 즉시(0.001s)로 존중
 
-## 8. Windows 데스크톱 앱(v3) 연동 메모
+## 8. Windows 데스크톱 앱(v3) — 웹 엔진 UI · 무깜빡임 · 애니메이션
 
-- 로그인: `POST /api/auth/login` (또는 `/signup`) → 응답의 `token` 을 보관해 `Authorization: Bearer <token>` 로 호출.
-- 공용 가르침/지식 동기화: `GET /api/shared/sync?since=<마지막 server_time>` → `taught`(승인분만) · `knowledge` · `server_time`.
-- 가르치기 제출: `POST /api/teach` `{q, a}` → `status: "pending"` (승인 전에는 작성자 본인에게만 적용).
-- v2의 로컬 학습(`/고쳐`, `/좋아` 즉시 학습, 다시 학습하기)은 데스크톱 전용으로 남고, 웹은 승인된 가르침으로 공용 두뇌가 자랍니다.
+- `desktop.py` 가 이 저장소 그대로(Flask + NumPy 두뇌 + static/)를 설치 폴더에 복사해 로컬 서버(127.0.0.1 빈 포트)로 띄우고,
+  **pywebview → Edge/Chrome `--app=` 전용 창 → 기본 브라우저** 순서로 네이티브처럼 보이는 앱 창을 엽니다. tkinter 없음.
+- 데이터: 설치 폴더의 `data/anything.db` (SQLite) · `data/desktop_secret.txt` · `data/window-profile/`(Edge 앱 창 전용 프로필).
+- 종료: 화면이 5초마다 `POST /api/desktop/heartbeat`(X-Desktop: 1) → 22초 동안 없으면 로컬 서버가 스스로 내려갑니다. 창을 닫으면 `pagehide` 비콘(`/api/desktop/bye`) → ~4초 뒤 종료. Edge/Chrome 앱 창 프로세스가 끝나도 즉시 종료.
+- 데스크톱 모드(`DESKTOP=1`): 승인 없이 가르치기 즉시 반영, 로컬 계정 = 관리자, 로그인 화면에서 OAuth 숨김, 설정에 "데스크톱 앱" 카드(온라인/오프라인 · 마지막 동기화 · 새 버전 여부 · 공용 동기화 버튼).
+- v2 자료 이전(처음 한 번, 원본 유지): `accounts/users.json`+계정별 `memory.json`/`settings.json`/`chats.json`, `knowledge.json`, `data.txt` → 로컬 DB. v2 와 같은 scrypt 비밀번호 해시라 이름·비밀번호 그대로 로그인됩니다.
+- 온라인 동기화: `GET /healthz` + `GET /api/shared/sync` 를 시작 2.5초 뒤와 15분마다 조용히 시도하고, 실패하면 오프라인으로 로컬 DB 만 사용합니다.
+- 데스크톱 전용 API(런처가 붙임): `GET /api/desktop/status`, `POST /api/desktop/sync`, `POST /api/desktop/heartbeat`, `POST /api/desktop/bye`, `POST /api/desktop/shutdown`(X-Desktop-Token, 테스트용).
+- 웹 로그인은 그대로: `POST /api/auth/login` 의 `token` 으로 `Authorization: Bearer <token>` 도 가능.
+- 웹(공용 서버)은 여전히 관리자 승인제: `POST /api/teach` → `status: "pending"`.
 
 ## 9. 알려진 한계
 

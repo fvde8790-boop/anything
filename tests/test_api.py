@@ -772,5 +772,47 @@ class TestSeedAndDesktopSync(Base):
         self.assertEqual(r.status_code, 401)   # 빈 값 → 인증 실패 (크래시 아님)
 
 
+class TestDesktopMode(unittest.TestCase):
+    """데스크톱 v3(로컬 서버) 모드: 승인 없이 바로 가르치기 · 로컬 계정이 관리자 · 데스크톱 표시."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="anything-desktop-test-")
+        self.app = make_app(self.tmp, DESKTOP=True, ADMIN_TOKEN="", SEED_TAUGHT=False)
+        self.c = self.app.test_client()
+        app_module._RATE.clear()
+
+    def tearDown(self):
+        app_module._RATE.clear()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_config_marks_desktop(self):
+        c = self.c.get("/api/config").get_json()
+        self.assertTrue(c["desktop"])
+        self.assertEqual(c["features"]["가르치기"], "즉시 반영(로컬)")
+        self.assertTrue(self.c.get("/healthz").get_json()["desktop"])
+
+    def test_teach_is_immediate_and_used(self):
+        r = signup(self.c, "로컬", "pw-1234")
+        self.assertEqual(r.status_code, 201)
+        self.assertTrue(r.get_json()["user"]["isAdmin"])
+        r = self.c.post("/api/teach", json={"q": "데스크톱 질문", "a": "데스크톱 답"})
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.get_json()["submission"]["status"], "approved")
+        r = self.c.post("/api/chat", json={"text": "데스크톱 질문"})
+        j = r.get_json()
+        self.assertEqual(j["ai_message"]["text"].strip(), "데스크톱 답")
+        self.assertEqual(j["ai_message"]["source_kind"], "taught")
+        r = self.c.post("/api/chat", json={"text": "안녕"})
+        j = r.get_json()
+        r = self.c.post("/api/messages/%s/fix" % j["ai_message"]["id"], json={"answer": "안녕! 반가워요", "conv_id": j["conv_id"]})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json()["submission"]["status"], "approved")
+        self.assertEqual(r.get_json()["message"]["source_kind"], "taught")
+
+    def test_desktop_api_lives_in_launcher(self):
+        # /api/desktop/* 는 desktop.py 런처가 붙이므로 웹 앱 단독(create_app)에는 없음
+        self.assertEqual(self.c.get("/api/desktop/status").status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
