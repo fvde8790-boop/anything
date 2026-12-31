@@ -1,6 +1,6 @@
 # 아무거나 (Anything) — 통합 웹 앱 + 공용 서버
 
-**https://anything.onrender.com** (Render 무료 플랜 · GitHub `fvde8790-boop/anything`)
+**https://amugeona.onrender.com** (Render 무료 플랜 · GitHub `fvde8790-boop/anything`)
 
 아무거나 v2(Windows 데스크톱 앱)와 **같은 두뇌·같은 계정·같은 기억·같은 승인된 가르침**을 쓰는 웹 앱 + 공용 서버예요.
 외부 AI API 0%, 남이 학습한 가중치 0% — v2에서 직접 학습한 글자 단위 GPT(`anything.pt`, 2.05M 파라미터, 1,275자)를
@@ -88,7 +88,7 @@ anything-web/
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google 로그인 | [OAUTH_SETUP.md](OAUTH_SETUP.md) |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Discord 로그인 | [OAUTH_SETUP.md](OAUTH_SETUP.md) |
 | `DATABASE_URL` | 영구 저장(권장) | Neon 등 PostgreSQL 연결 문자열(`postgres://` → 자동 변환) |
-| `PUBLIC_URL` / `*_REDIRECT_URI` | 선택 | 기본값은 요청 호스트 기준(`https://anything.onrender.com/api/auth/<provider>/callback`) |
+| `PUBLIC_URL` / `*_REDIRECT_URI` | 선택 | 기본값은 요청 호스트 기준(`https://amugeona.onrender.com/api/auth/<provider>/callback`) |
 | `SQLITE_PATH` | 선택 | SQLite 파일 위치(기본 `data/anything.db`) |
 | `PORT` | Render 자동 | 서버 포트 |
 

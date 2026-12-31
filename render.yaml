@@ -5,7 +5,7 @@
 #   Start Command: gunicorn --workers 1 --threads 8 --timeout 60 --bind 0.0.0.0:$PORT "app:create_app()"
 services:
   - type: web
-    name: anything
+    name: amugeona
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
@@ -32,5 +32,5 @@ services:
       #   sync: false
       # - key: DATABASE_URL          # Neon 등 무료 PostgreSQL (영구 저장)
       #   sync: false
-      # - key: PUBLIC_URL            # (선택) https://anything.onrender.com — 비우면 요청 호스트로 자동 계산
+      # - key: PUBLIC_URL            # (선택) https://amugeona.onrender.com — 비우면 요청 호스트로 자동 계산
       #   sync: false

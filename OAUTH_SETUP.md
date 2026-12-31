@@ -8,10 +8,10 @@
 
 | 제공자 | 승인된 리디렉트 URI | 환경변수 |
 |---|---|---|
-| Google | `https://anything.onrender.com/api/auth/google/callback` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| Discord | `https://anything.onrender.com/api/auth/discord/callback` | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` |
+| Google | `https://amugeona.onrender.com/api/auth/google/callback` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| Discord | `https://amugeona.onrender.com/api/auth/discord/callback` | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` |
 
-- 서버가 실제로 쓰는 주소는 `GET https://anything.onrender.com/api/config` 의 `googleRedirectUri` / `discordRedirectUri` 에서 확인할 수 있습니다.
+- 서버가 실제로 쓰는 주소는 `GET https://amugeona.onrender.com/api/config` 의 `googleRedirectUri` / `discordRedirectUri` 에서 확인할 수 있습니다.
 - 다른 도메인을 쓰면 `GOOGLE_REDIRECT_URI` / `DISCORD_REDIRECT_URI`(또는 `PUBLIC_URL`) 로 덮어쓸 수 있습니다.
 - `X-Forwarded-Proto: https`(Render 프록시)를 인식하므로 `https://` 로 자동 계산됩니다.
 
@@ -24,8 +24,8 @@
    - 테스트 중이면 **테스트 사용자**에 로그인할 Google 계정을 추가.
 3. **API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID**
    - 애플리케이션 유형: **웹 애플리케이션**
-   - 승인된 JavaScript 원본: `https://anything.onrender.com`
-   - **승인된 리디렉트 URI**: `https://anything.onrender.com/api/auth/google/callback`
+   - 승인된 JavaScript 원본: `https://amugeona.onrender.com`
+   - **승인된 리디렉트 URI**: `https://amugeona.onrender.com/api/auth/google/callback`
 4. 발급된 **클라이언트 ID**와 **클라이언트 보안 비밀**을 Render에 넣기:
 
 ```
@@ -41,7 +41,7 @@ GOOGLE_CLIENT_SECRET=GOCSPX-xxxxx
 2. 왼쪽 **OAuth2**
    - **CLIENT ID** 복사 → `DISCORD_CLIENT_ID`
    - **CLIENT SECRET** → Reset Secret 후 복사 → `DISCORD_CLIENT_SECRET`
-   - **REDIRECTS** → Add Redirect → `https://anything.onrender.com/api/auth/discord/callback` → Save Changes
+   - **REDIRECTS** → Add Redirect → `https://amugeona.onrender.com/api/auth/discord/callback` → Save Changes
    - Scopes는 서버가 요청 시 `identify email` 을 직접 보냅니다(별도 설정 불필요).
 3. Render 환경변수:
 
@@ -58,17 +58,17 @@ Render 대시보드 → `anything` 서비스 → **Environment** → Add Environ
 ## 4. 켜졌는지 확인 (라이브)
 
 ```bash
-curl -s https://anything.onrender.com/healthz
+curl -s https://amugeona.onrender.com/healthz
 #   → "googleLogin": true, "discordLogin": true
 
-curl -s https://anything.onrender.com/api/config
+curl -s https://amugeona.onrender.com/api/config
 #   → "googleLoginEnabled": true, "discordLoginEnabled": true,
-#     "googleRedirectUri": "https://anything.onrender.com/api/auth/google/callback",
-#     "discordRedirectUri": "https://anything.onrender.com/api/auth/discord/callback"
+#     "googleRedirectUri": "https://amugeona.onrender.com/api/auth/google/callback",
+#     "discordRedirectUri": "https://amugeona.onrender.com/api/auth/discord/callback"
 
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" https://anything.onrender.com/api/auth/google
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" https://amugeona.onrender.com/api/auth/google
 #   → 302 https://accounts.google.com/o/oauth2/v2/auth?client_id=...&state=...
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" https://anything.onrender.com/api/auth/discord
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" https://amugeona.onrender.com/api/auth/discord
 #   → 302 https://discord.com/oauth2/authorize?client_id=...&state=...
 ```
 
@@ -100,8 +100,8 @@ curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" https://anything.onrend
 | 증상 | 원인 · 해결 |
 |---|---|
 | 버튼에 "설정 대기 중" | Render 환경변수 미설정 → 위 표의 키를 넣고 재배포 |
-| 구글 `redirect_uri_mismatch` | Google 콘솔의 승인된 리디렉트 URI가 `https://anything.onrender.com/api/auth/google/callback` 와 글자 하나까지 같은지 확인(끝 슬래시 금지) |
-| 디스코드 `invalid_redirect_uri` | Discord OAuth2 → Redirects 에 `https://anything.onrender.com/api/auth/discord/callback` 추가·저장 확인 |
+| 구글 `redirect_uri_mismatch` | Google 콘솔의 승인된 리디렉트 URI가 `https://amugeona.onrender.com/api/auth/google/callback` 와 글자 하나까지 같은지 확인(끝 슬래시 금지) |
+| 디스코드 `invalid_redirect_uri` | Discord OAuth2 → Redirects 에 `https://amugeona.onrender.com/api/auth/discord/callback` 추가·저장 확인 |
 | `auth_error=..._state_mismatch` | 로그인 창을 10분 이상 열어 두었거나 쿠키가 차단됨 → 다시 시도 |
 | 로그인 후 자꾸 풀림 | `SECRET_KEY` 미설정으로 서버 재시작 시 state 키 변경(세션 자체는 DB라 유지) → `SECRET_KEY` 고정 권장. `DATABASE_URL` 미설정 시 재배포 때 SQLite 초기화 가능 |
 | 이미 로컬 계정으로 로그인한 상태 | 설정 → 계정의 Google/Discord 버튼은 해당 제공자 계정으로 새로 로그인(계정 전환)합니다 |

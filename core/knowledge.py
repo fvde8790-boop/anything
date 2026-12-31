@@ -17,7 +17,7 @@ from common import BASE, clean
 
 PATH = os.path.join(BASE, "knowledge.json")
 API = "https://ko.wikipedia.org/w/api.php?"
-UA = "AnythingKoreanAI/3.0 (self-trained Korean chat app; Korean Wikipedia summary learner; https://anything.onrender.com)"
+UA = "AnythingKoreanAI/3.0 (self-trained Korean chat app; Korean Wikipedia summary learner; https://amugeona.onrender.com)"
 
 ENDINGS = re.compile(
     r"^(.+?)\s*(?:에\s*대해서?\s*(?:알려\s*줘|설명해\s*줘|가르쳐\s*줘|말해\s*줘)?|에\s*관한?\s*(?:것|내용|정보)?(?:이?\s*(?:뭐야|뭐지|알려\s*줘))?|"
