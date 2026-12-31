@@ -152,13 +152,13 @@ def http_post_form(url, fields, timeout=10):
     data = urllib.parse.urlencode(fields).encode("utf-8")
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"Content-Type": "application/x-www-form-urlencoded",
-                                          "Accept": "application/json"})
+                                          "Accept": "application/json", "User-Agent": "AmugeonaWeb/3.0 (+https://amugeona.onrender.com)"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read(500_000).decode("utf-8"))
 
 
 def http_get_json(url, bearer=None, timeout=10):
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", "User-Agent": "AmugeonaWeb/3.0 (+https://amugeona.onrender.com)"}
     if bearer:
         headers["Authorization"] = "Bearer " + bearer
     req = urllib.request.Request(url, headers=headers)
