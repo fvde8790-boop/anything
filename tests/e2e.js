@@ -119,6 +119,14 @@ async function startServer() {
     ok(['지식 창고', '기억 창고', '가르치기', '설정'].every((x) => navLabels.some((n) => n.includes(x))), '사이드바 메뉴 4종', navLabels.join(','));
     ok(navLabels.some((n) => n.includes('관리자')), 'ADMIN_TOKEN 설정 시 관리자 메뉴 표시');
     ok(await $exists('.empty-chat'), '빈 대화 환영 화면');
+    ok(await page.$eval('#btn-menu', (el) => getComputedStyle(el).display !== 'none'), '데스크톱 상단 원형 메뉴 버튼 표시');
+    ok(await $exists('#btn-new-top') && await $exists('#btn-quick'), '상단 플로팅 pill: 새 대화·빠른 메뉴');
+    ok(await page.$eval('#top-pill', (el) => parseInt(getComputedStyle(el).borderRadius, 10) >= 99), '상단 컨트롤 pill 라운드');
+    // 데스크톱 메뉴 버튼 → 사이드바 접기/펼치기
+    await click('#btn-menu'); await sleep(250);
+    ok(await page.$eval('#sidebar', (el) => getComputedStyle(el).display === 'none'), '데스크톱 메뉴 버튼 → 사이드바 접기');
+    await click('#btn-menu'); await sleep(250);
+    ok(await page.$eval('#sidebar', (el) => getComputedStyle(el).display !== 'none'), '데스크톱 메뉴 버튼 → 사이드바 펼치기');
 
     // ============================================================ 3. 채팅 + 생각 과정 4단계 아코디언
     console.log('\n[3] 채팅·생각 과정');
@@ -129,34 +137,59 @@ async function startServer() {
     const aiText = await $text('.msg.ai .bubble');
     ok(aiText.includes('한글') && aiText.includes('훈민정음'), '위키백과 요약 답변', aiText.slice(0, 40));
     ok(aiText.includes('출처: 위키백과'), '답변에 위키백과 출처');
-    ok((await $text('.msg.ai .ai-head')).includes('아무거나'), 'AI 이름 "아무거나"');
-    const toggleTxt = await $text('.think-toggle');
-    ok(toggleTxt.includes('생각 과정 접기') && toggleTxt.includes('4단계'), '생각 과정 아코디언 열림 라벨', toggleTxt);
+    ok(!(await $exists('.msg.ai .ai-ava')) && !(await $exists('.msg.ai .ai-head')), 'AI 답변에 아바타·헤더 박스 없음');
+    const toggleLabel = await page.$eval('.think-toggle', (el) => el.getAttribute('aria-label') || '');
+    ok(toggleLabel.includes('생각 과정 접기') && toggleLabel.includes('4단계'), '생각 과정 아코디언 열림 라벨(aria-label)', toggleLabel);
     ok(await page.$eval('.think-box', (el) => !el.classList.contains('collapsed') && el.offsetHeight > 40), '생각 과정 박스 펼쳐진 상태(최신 답변)');
     const rows = await page.$$eval('.think-box .think-row', (els) => els.map((e) => ({ k: e.querySelector('.k').innerText.trim(), v: e.querySelector('.v').innerText.trim() })));
     ok(rows.length === 4, '생각 과정 4단계 행', String(rows.length));
     ok(rows.map((r) => r.k.split(' ')[0]).join('') === '①②③④', '단계 아이콘 ①②③④', rows.map((r) => r.k).join(' / '));
     ok(rows.every((r) => r.v.length > 3), '4단계 모두 설명이 채워짐', JSON.stringify(rows));
     ok((await $text('.think-box h4')) === '생각 과정', '아코디언 제목 "생각 과정"');
-    const acts = await page.$$eval('.msg.ai .actions .act', (els) => els.map((e) => e.innerText.trim()));
-    ok(acts.some((a) => a.includes('좋아요')) && acts.some((a) => a.includes('고쳐주기')) && acts.some((a) => a.includes('복사')), '답변 아래 좋아요·고쳐주기·복사 버튼', acts.join(','));
+    const acts = await page.$$eval('.msg.ai .actions .act', (els) => els.map((e) => ({ label: e.getAttribute('aria-label') || '', svg: !!e.querySelector('svg') })));
+    ok(acts.length === 4 && acts.every((a) => a.svg) && acts.some((a) => a.label.includes('복사')) && acts.some((a) => a.label.includes('좋아요')) && acts.some((a) => a.label.includes('고쳐주기')) && acts.some((a) => a.label.includes('생각 과정')), '답변 아래 아이콘 액션 행(복사·좋아요·고쳐주기·생각 과정)', JSON.stringify(acts));
     const uiTheme = await page.evaluate(() => document.documentElement.dataset.theme);
     ok(uiTheme === 'light', '기본 라이트 모드');
-    const bubbleBg = await page.$eval('.msg.ai .bubble', (el) => getComputedStyle(el).backgroundColor);
-    ok(bubbleBg === 'rgb(255, 255, 255)', 'AI 말풍선 흰색 라운드 카드', bubbleBg);
-    const userBg = await page.$eval('.msg.user .bubble', (el) => getComputedStyle(el).backgroundColor);
-    ok(userBg === 'rgb(109, 74, 255)', '사용자 말풍선 보라색', userBg);
+    const aiStyle = await page.$eval('.msg.ai .bubble', (el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, bw: s.borderTopWidth, lh: s.lineHeight }; });
+    ok(aiStyle.bg === 'rgba(0, 0, 0, 0)' && aiStyle.bw === '0px', 'AI 답변은 테두리·배경 없는 플레인 텍스트', JSON.stringify(aiStyle));
+    const userStyle = await page.$eval('.msg.user .bubble', (el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, radius: s.borderTopLeftRadius, br: s.borderBottomRightRadius }; });
+    ok(userStyle.bg === 'rgb(109, 74, 255)', '사용자 말풍선 보라색(#6d4aff 유지)', userStyle.bg);
+    ok(userStyle.radius === '22px' && userStyle.br === '22px', '사용자 말풍선 라운드 22px', userStyle.radius);
     const radius = await page.$eval('.composer', (el) => getComputedStyle(el).borderRadius);
-    ok(parseInt(radius, 10) >= 20, '입력창 둥근 pill 모양', radius);
+    ok(parseInt(radius, 10) >= 26, '입력창 둥근 pill 모양(28px)', radius);
+    const ph = await page.$eval('#chat-input', (el) => el.placeholder);
+    ok(ph === '아무거나에게 물어보세요', '입력창 플레이스홀더 "아무거나에게 물어보세요"', ph);
+    ok(await page.$eval('#chat-send', (el) => !!el.querySelector('svg') && Math.abs(el.getBoundingClientRect().width - el.getBoundingClientRect().height) < 1), '보내기 버튼 원형 아이콘');
+    ok(await page.$eval('.topbar-title', (el) => getComputedStyle(el).display === 'none'), '채팅 화면 제목·부제 숨김(미니멀)');
+    ok(await page.$eval('.badges', (el) => getComputedStyle(el).display === 'none'), '채팅 화면 뱃지 숨김(미니멀)');
     await clearToasts(); await sleep(60);
     await page.screenshot({ path: path.join(DOWNLOADS, 'anything_web_chat.png') });
+    await page.screenshot({ path: path.join(DOWNLOADS, 'anything_web_v31_desktop_chat.png') });
+
+    // 상단 ⋯ 빠른 메뉴
+    await click('#btn-quick'); await sleep(150);
+    ok(await page.$eval('#quick-menu', (el) => !el.classList.contains('hidden')), '⋯ 클릭 → 빠른 메뉴 열림');
+    const qItems = await page.$$eval('#quick-menu .quick-item', (els) => els.map((e) => e.innerText.trim()));
+    ok(['지식 창고', '기억 창고', '가르치기', '설정', '관리자'].every((x) => qItems.some((n) => n.includes(x))) && qItems.some((n) => n.includes('다크 모드로')), '빠른 메뉴 항목(지식·기억·가르치기·설정·관리자·테마)', qItems.join(','));
+    await page.keyboard.press('Escape'); await sleep(150);
+    ok(await page.$eval('#quick-menu', (el) => el.classList.contains('hidden')), 'Esc → 빠른 메뉴 닫힘');
 
     // 아코디언 접기/펼치기
     await click('.think-toggle'); await sleep(150);
     ok(await page.$eval('.think-box', (el) => el.classList.contains('collapsed')), '생각 과정 접기 동작');
-    ok((await $text('.think-toggle')).includes('보기'), '접힘 라벨 "생각 과정 보기"');
+    ok((await page.$eval('.think-toggle', (el) => el.getAttribute('aria-label') || '')).includes('펼치기'), '접힘 라벨 "생각 과정 펼치기"');
     await click('.think-toggle'); await sleep(150);
     ok(await page.$eval('.think-box', (el) => !el.classList.contains('collapsed')), '생각 과정 다시 펼치기');
+
+    // ⋯ 빠른 메뉴로 지식 창고 이동 → 대화로 복귀
+    await click('#btn-quick'); await sleep(150);
+    await click('#quick-menu [data-quick-view="knowledge"]');
+    await page.waitForSelector('#kb-search', { timeout: 10000 }); await sleep(200);
+    ok((await $text('#view-title')) === '지식 창고', '빠른 메뉴 → 지식 창고 이동');
+    ok(await page.$eval('#quick-menu', (el) => el.classList.contains('hidden')), '이동 후 빠른 메뉴 닫힘');
+    ok(await page.$eval('.badges', (el) => getComputedStyle(el).display === 'none'), '지식 창고 화면 뱃지 숨김(설정·관리자만)');
+    await click('#conv-list .conv-item'); await sleep(700);
+    ok((await page.$$eval('.msg', (els) => els.length)) === 2, '대화로 복귀 → 메시지 2개');
 
     // 이어지는 대화 (기억 저장 → 질문)
     await page.type('#chat-input', '내 이름은 패이드야'); await click('#chat-send');
@@ -247,6 +280,7 @@ async function startServer() {
     ok(setTitle === '설정', '설정 제목');
     const setTxt = await $text('#view');
     ok(setTxt.includes('영크크 모드') && setTxt.includes('자동 위키 검색') && setTxt.includes('생각 과정 표시') && setTxt.includes('창의성'), '설정 항목 4종');
+    ok(await page.$eval('.badges', (el) => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0), '설정 화면 뱃지 표시');
     ok(await page.$eval('.switch[data-set="young_kk"]', (el) => el.classList.contains('on')), '영크크 모드 기본 ON');
     ok(await page.$eval('.switch[data-set="show_thinking"]', (el) => el.classList.contains('on')), '생각 과정 표시 기본 ON');
     ok(await page.$eval('#seg-theme [data-theme-set="light"]', (el) => el.classList.contains('on')), '테마 라이트 기본 선택');
@@ -340,7 +374,7 @@ async function startServer() {
     await sleep(300);
     lastAi = await $text('.msg.ai .bubble');
     ok(lastAi === '보라색이에요!', '승인된 가르침이 다른 계정에 공유됨', lastAi);
-    ok((await $text('.msg.ai .ai-src')).includes('내가 가르친 답') || (await $text('.msg.ai .ai-head')).includes('가르친 답'), '출처 라벨 "가르친 답"');
+    ok((await $text('.msg.ai .ai-src')).includes('가르친 답'), '출처 라벨 "가르친 답"');
     // 비관리자는 관리자 API 403
     const forb = await apiGet('/api/admin/queue');
     ok(forb.status === 403, '비관리자 /api/admin/queue → 403', String(forb.status));
@@ -362,11 +396,13 @@ async function startServer() {
     await page.waitForSelector('#app:not(.hidden)', { timeout: 15000 }); await sleep(700);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     ok(overflow <= 0, '모바일 가로 넘침 없음', 'overflow=' + overflow);
-    ok(await page.$eval('#btn-menu', (el) => getComputedStyle(el).display !== 'none'), '모바일 ☰ 메뉴 버튼 표시');
+    ok(await page.$eval('#btn-menu', (el) => getComputedStyle(el).display !== 'none'), '모바일 메뉴 버튼 표시');
     ok(await page.$eval('#sidebar', (el) => el.getBoundingClientRect().right <= 1), '모바일 사이드바 숨김(off-canvas)');
-    ok(await page.$eval('.badges', (el) => el.getBoundingClientRect().right <= window.innerWidth && el.getBoundingClientRect().width > 0), '모바일 뱃지 화면 안에 들어옴');
+    ok(await page.$eval('.badges', (el) => getComputedStyle(el).display === 'none'), '모바일 채팅 화면 뱃지 숨김(미니멀)');
+    const topPill = await page.$eval('#top-pill', (el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, w: r.width, vw: window.innerWidth }; });
+    ok(topPill.r <= topPill.vw && topPill.l > 0 && topPill.w > 60, '모바일 상단 플로팅 pill 화면 안', JSON.stringify(topPill));
     const bubbleW = await page.$eval('.msg.ai .bubble', (el) => el.getBoundingClientRect().width);
-    ok(bubbleW <= 390 - 24, '모바일 말풍선 폭 맞춤(화면 안)', String(bubbleW));
+    ok(bubbleW <= 390 - 24, '모바일 AI 텍스트 폭 맞춤(화면 안)', String(bubbleW));
     // 대화 다시 열기 위해 사이드바 열기
     await click('#btn-menu'); await sleep(400);
     ok(await page.$eval('#sidebar', (el) => el.getBoundingClientRect().left >= -1), '☰ 클릭 → 사이드바 열림');
@@ -374,10 +410,25 @@ async function startServer() {
     ok(await page.$eval('#sidebar', (el) => el.getBoundingClientRect().right <= 1), '대화 선택 → 사이드바 닫힘');
     ok(await $exists('.think-box'), '모바일에서도 생각 과정 표시');
     await page.screenshot({ path: path.join(DOWNLOADS, 'anything_web_mobile_chat.png') });
+    // 상단 새 대화 아이콘 → ChatGPT형 미니멀 화면 캡처 (390×844)
+    await click('#btn-new-top'); await sleep(500);
+    ok(await $exists('.empty-chat'), '상단 새 대화 아이콘 → 빈 대화');
+    await page.type('#chat-input', '안녕'); await click('#chat-send');
+    await page.waitForFunction(() => document.querySelectorAll('.msg.ai .bubble').length >= 1 && !document.querySelector('#typing'), { timeout: 20000 });
+    await sleep(300);
+    ok((await $text('.msg.ai .bubble')).length > 0, '모바일 새 대화 AI 답변 표시');
+    await click('.think-toggle'); await sleep(200);
+    ok(await page.$eval('.think-box', (el) => el.classList.contains('collapsed')), '모바일 생각 과정 접기 동작');
+    const over31 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    ok(over31 <= 0, '모바일 v31 채팅 가로 넘침 없음', 'overflow=' + over31);
+    await clearToasts(); await sleep(60);
+    await page.screenshot({ path: path.join(DOWNLOADS, 'anything_web_v31_mobile_chat.png') });
     // 모바일 설정 화면
     await click('#btn-menu'); await sleep(300); await click('#nav [data-view="settings"]'); await sleep(700);
     const over2 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     ok(over2 <= 0, '모바일 설정 화면 가로 넘침 없음', 'overflow=' + over2);
+    const mBadge = await page.$eval('.badges', (el) => { const r = el.getBoundingClientRect(); return { d: getComputedStyle(el).display, right: r.right, w: r.width, vw: window.innerWidth }; });
+    ok(mBadge.d !== 'none' && mBadge.w > 0 && mBadge.right <= mBadge.vw + 1, '모바일 설정 화면 뱃지 표시·화면 안', JSON.stringify(mBadge));
     await page.screenshot({ path: path.join(DOWNLOADS, 'anything_web_mobile_settings.png') });
     // 모바일 로그인 화면
     await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }));

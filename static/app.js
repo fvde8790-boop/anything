@@ -22,6 +22,14 @@
   const KIND_LABEL = { teach: '가르치기', fix: '고쳐주기', like: '좋아요', seed: '기본 공용' };
   const STATUS_LABEL = { pending: ['승인 대기 중', 'badge-amber'], approved: ['승인됨', 'badge-green'], rejected: ['반려됨', 'badge-red'] };
 
+  const ICON = {
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>',
+    like: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9Z"/></svg>',
+    fix: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
+    think: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/><path d="M9 6h11M9 12h11M9 18h11"/></svg>',
+    send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>',
+  };
+
   const GOOGLE_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C41.4 35.6 44 30.3 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
   const DISCORD_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3c-.2.4-.5.9-.6 1.3a18.3 18.3 0 0 0-5.6 0C9 3.9 8.7 3.4 8.5 3a19.7 19.7 0 0 0-4.9 1.5C.5 9.1-.3 13.7.1 18.2a20 20 0 0 0 6 3c.5-.7.9-1.4 1.3-2.2-.7-.3-1.4-.6-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1 .4.8.8 1.5 1.3 2.2a20 20 0 0 0 6-3c.5-5.3-.8-9.9-3.6-13.8zM8 15.4c-1.2 0-2.1-1.1-2.1-2.4S6.8 10.6 8 10.6s2.2 1.1 2.1 2.4c0 1.3-1 2.4-2.1 2.4zm8 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4z"/></svg>';
 
@@ -261,6 +269,26 @@
     )).join('');
   }
 
+  // 상단 ⋯ 빠른 메뉴 (지식·기억·가르치기·설정·관리자 + 테마 전환)
+  function toggleQuickMenu(force) {
+    const menu = $('#quick-menu');
+    if (!menu) return;
+    const show = (force !== undefined) ? !!force : menu.classList.contains('hidden');
+    const btn = $('#btn-quick');
+    if (!show) {
+      menu.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    const dark = state.settings && state.settings.theme === 'dark';
+    menu.innerHTML = navItems().map(([id, ico, label]) => (
+      `<button class="quick-item" role="menuitem" data-quick-view="${id}"><span class="ico">${ico}</span>${label}</button>`
+    )).join('') + `<div class="quick-sep"></div>
+      <button class="quick-item" role="menuitem" data-quick-theme="1"><span class="ico">${dark ? '☀' : '☾'}</span>${dark ? '라이트 모드로' : '다크 모드로'}</button>`;
+    menu.classList.remove('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+  }
+
   const VIEW_META = {
     chat: ['아무거나', '질문 분석 → 기억·문맥 검색 → 추론·정리 → 답변 생성'],
     knowledge: ['지식 창고', '위키백과에서 배워 공용 저장소에 저장해요. 모든 계정에서 함께 쓰고, 인터넷 없이도 답해요.'],
@@ -273,6 +301,8 @@
   async function setView(view) {
     state.view = view;
     closeSidebar();
+    const appEl = $('#app'); if (appEl) appEl.dataset.view = view;
+    toggleQuickMenu(false);
     try { history.replaceState(null, '', view === 'chat' ? location.pathname : '#' + view); } catch (e) { /* ignore */ }
     const meta = VIEW_META[view] || VIEW_META.chat;
     $('#view-title').textContent = meta[0];
@@ -303,10 +333,10 @@
       <div class="chat-scroll" id="chat-scroll"></div>
       <div class="composer-wrap">
         <div class="composer">
-          <textarea id="chat-input" rows="1" placeholder="${isMobile() ? '메시지를 입력하세요…' : '무슨 이야기를 해볼까요? (Enter 전송 · Shift+Enter 줄바꿈)'}"></textarea>
-          <button class="send" id="chat-send">보내기 ➤</button>
+          <textarea id="chat-input" rows="1" placeholder="아무거나에게 물어보세요"></textarea>
+          <button class="send" id="chat-send" aria-label="보내기" title="보내기">${ICON.send}</button>
         </div>
-        <div class="composer-help"><span>Enter 전송 · Shift+Enter 줄바꿈 · /도움말</span><span class="right">생각 과정은 답변 아래에서 접고 펼칠 수 있어요 · 대화·기억은 이 계정에만 저장</span></div>
+        <div class="composer-help"><span>Enter 전송 · Shift+Enter 줄바꿈 · /도움말</span></div>
       </div>`;
     renderMessages();
     const input = $('#chat-input');
@@ -325,13 +355,8 @@
 
   function isMobile() { return window.matchMedia('(max-width: 900px)').matches; }
 
-  function thinkHtml(m, isLast) {
-    const steps = m.thinking || [];
-    if (!steps.length || !state.settings.show_thinking) return '';
-    const open = (m.id in state.thinkOpen) ? state.thinkOpen[m.id] : isLast;
-    const rows = steps.map((s) => `<div class="think-row"><div class="k">${esc(s.icon || '')} ${esc(s.title)}</div><div class="v">${esc(s.detail)}</div></div>`).join('');
-    return `<button class="think-toggle" data-act="think" data-mid="${esc(m.id)}">${open ? '▾ 생각 과정 접기 · 4단계' : '▸ 생각 과정 보기 · 4단계'}</button>
-      <div class="think-box${open ? '' : ' collapsed'}" data-think="${esc(m.id)}"><h4>생각 과정</h4>${rows}</div>`;
+  function thinkOpenFor(m, isLast) {
+    return (m.id in state.thinkOpen) ? state.thinkOpen[m.id] : isLast;
   }
 
   function messageEl(m, isLast) {
@@ -339,21 +364,27 @@
       return `<div class="msg user" data-mid="${esc(m.id)}"><div class="bubble">${esc(m.text)}</div></div>`;
     }
     const srcText = m.source || SRC_LABEL[m.source_kind] || '';
-    const pending = m.taught_status === 'pending' && m.feedback !== 'liked' ? '<span class="badge badge-amber" style="margin-left:6px">승인 대기 중</span>' : '';
-    if (m.taught_status === 'pending' && m.feedback === 'liked') { /* 좋아요도 대기 뱃지 */ }
     const liked = m.feedback === 'liked';
     const fixed = m.feedback === 'fixed';
-    const actions = `<div class="actions">
-      <button class="act${liked ? ' on' : ''}" data-act="like" data-mid="${esc(m.id)}">${liked ? '♥' : '♡'} 좋아요</button>
-      <button class="act" data-act="fix" data-mid="${esc(m.id)}">✎ ${fixed ? '다시 고쳐주기' : '고쳐주기'}</button>
-      <button class="act" data-act="copy" data-mid="${esc(m.id)}">⧉ 복사</button>
-    </div>`;
-    const pendingBadge = (m.taught_status === 'pending') ? '<span class="badge badge-amber" style="margin-left:6px">승인 대기 중</span>' : '';
+    const steps = m.thinking || [];
+    const showThink = steps.length > 0 && state.settings.show_thinking;
+    const open = showThink && thinkOpenFor(m, isLast);
+    const thinkLabel = `${open ? '생각 과정 접기' : '생각 과정 펼치기'} · 4단계`;
+    const pendingBadge = m.taught_status === 'pending' ? '<span class="badge badge-amber ai-pending">승인 대기 중</span>' : '';
+    const rowsHtml = showThink ? steps.map((s) => `<div class="think-row"><div class="k">${esc(s.icon || '')} ${esc(s.title)}</div><div class="v">${esc(s.detail)}</div></div>`).join('') : '';
+    const thinkBox = showThink ? `<div class="think-box${open ? '' : ' collapsed'}" data-think="${esc(m.id)}"><h4>생각 과정</h4>${rowsHtml}</div>` : '';
+    const thinkBtn = showThink ? `<button class="act think-toggle${open ? ' on' : ''}" data-act="think" data-mid="${esc(m.id)}" aria-label="${thinkLabel}" title="${thinkLabel}" aria-expanded="${open}">${ICON.think}</button>` : '';
     return `<div class="msg ai" data-mid="${esc(m.id)}">
-      <div class="ai-head"><div class="ai-ava">아</div><span class="ai-name">아무거나</span><span class="ai-src">· ${esc(srcText)}</span>${pendingBadge}</div>
       <div class="bubble">${linkify(esc(m.text))}</div>
-      ${actions}
-      ${thinkHtml(m, isLast)}
+      <div class="actions">
+        <button class="act" data-act="copy" data-mid="${esc(m.id)}" aria-label="복사" title="복사">${ICON.copy}</button>
+        <button class="act${liked ? ' on' : ''}" data-act="like" data-mid="${esc(m.id)}" aria-label="${liked ? '좋아요 취소' : '좋아요'}" title="${liked ? '좋아요 취소' : '좋아요'}" aria-pressed="${liked}">${ICON.like}</button>
+        <button class="act" data-act="fix" data-mid="${esc(m.id)}" aria-label="${fixed ? '다시 고쳐주기' : '고쳐주기'}" title="${fixed ? '다시 고쳐주기' : '고쳐주기'}">${ICON.fix}</button>
+        ${thinkBtn}
+        ${pendingBadge}
+        ${srcText ? `<span class="ai-src" title="답변 출처">${esc(srcText)}</span>` : ''}
+      </div>
+      ${thinkBox}
     </div>`;
   }
 
@@ -854,9 +885,24 @@
     $('#sw-remember').addEventListener('click', () => $('#sw-remember').classList.toggle('on'));
 
     $('#btn-new').addEventListener('click', newConv);
+    $('#btn-new-top').addEventListener('click', newConv);
+    $('#btn-quick').addEventListener('click', (e) => { e.stopPropagation(); toggleQuickMenu(); });
+    $('#quick-menu').addEventListener('click', (e) => {
+      const nav = e.target.closest('[data-quick-view]');
+      if (nav) { toggleQuickMenu(false); setView(nav.dataset.quickView); return; }
+      const th = e.target.closest('[data-quick-theme]');
+      if (th) { toggleQuickMenu(false); saveSetting('theme', (state.settings && state.settings.theme === 'dark') ? 'light' : 'dark'); }
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#quick-menu') && !e.target.closest('#btn-quick')) toggleQuickMenu(false);
+    });
     $('#btn-menu').addEventListener('click', () => {
-      const sb = $('#sidebar'); const open = sb.classList.toggle('open');
-      $('#side-backdrop').classList.toggle('hidden', !open);
+      if (isMobile()) {
+        const sb = $('#sidebar'); const open = sb.classList.toggle('open');
+        $('#side-backdrop').classList.toggle('hidden', !open);
+      } else {
+        $('#app').classList.toggle('side-collapsed');
+      }
     });
     $('#side-backdrop').addEventListener('click', closeSidebar);
 
@@ -894,7 +940,7 @@
         renderMessages();
       }
     });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); toggleQuickMenu(false); } });
   }
 
   // --------------------------------------------------------------- 시작

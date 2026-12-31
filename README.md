@@ -35,7 +35,7 @@ anything-web/
     data.txt        v2 공용 가르침 35쌍 → 첫 실행 때 승인분으로 시드
     anything_weights.npz   anything.pt 가중치 (float32, 8.2MB)
   static/           index.html · style.css · app.js · icon.svg
-  tests/            test_api.py (unittest 31) · e2e.js (puppeteer 102)
+  tests/            test_api.py (unittest 31) · e2e.js (puppeteer 126)
   tools/            export_npz.py (anything.pt → npz) · verify_brain.py (torch 대비 검증)
   requirements.txt · render.yaml · Procfile
   README.md · OAUTH_SETUP.md
@@ -99,10 +99,18 @@ pip install -r requirements.txt
 python3 app.py                          # http://127.0.0.1:8000 (기본 포트 8000, PORT 로 변경)
 python3 tests/test_api.py               # API·격리·OAuth(모의)·승인 흐름 31개
 LD_LIBRARY_PATH=/workspace/work/chromedeps/root/usr/lib/x86_64-linux-gnu \
-  /workspace/work/node/bin/node tests/e2e.js   # 헤드리스 Chromium E2E 102개 + 스크린샷
+  /workspace/work/node/bin/node tests/e2e.js   # 헤드리스 Chromium E2E 126개 + 스크린샷
 ```
 E2E는 서버를 직접 띄우고(임시 SQLite + `ADMIN_TOKEN` + 위키 고정 문서) 데스크톱 1280×800·모바일 390×844 화면,
-`downloads/anything_web_{login,chat,settings,admin,mobile_chat,mobile_settings,mobile_login}.png` 를 저장합니다.
+`downloads/anything_web_{login,chat,settings,admin,mobile_chat,mobile_settings,mobile_login}.png` 와
+ChatGPT형 미니멀 UI 캡처 `downloads/anything_web_v31_{desktop,mobile}_chat.png` 를 저장합니다.
+
+### UI 메모 (v3.1 미니멀 채팅)
+- 색은 그대로: 라이트 `#f4f3fb`/흰 카드 · 보라 `#6d4aff` · 다크 모드 토글.
+- AI 답변은 말풍선·아바타 없이 페이지 배경 위 플레인 텍스트(줄간격 1.65). 아래에 아이콘 액션 행(복사·좋아요·고쳐주기·생각 과정).
+- 사용자 메시지만 오른쪽 22px 라운드 보라 말풍선.
+- 상단: 원형 메뉴 버튼 + 플로팅 pill(새 대화 · ⋯ 빠른 메뉴: 지식·기억·가르치기·설정·관리자·테마). 제목·부제·뱃지는 채팅에서 숨기고 설정·관리자 화면에서만 표시.
+- 하단: 28px 라운드 플로팅 pill 입력창(placeholder `아무거나에게 물어보세요`) + 원형 보내기 버튼, iPhone safe-area 패딩.
 
 ## 8. Windows 데스크톱 앱(v3) 연동 메모
 

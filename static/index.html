@@ -83,16 +83,29 @@
 
     <main class="main">
       <header class="topbar">
-        <button class="menu-btn" id="btn-menu" aria-label="메뉴">☰</button>
-        <div style="flex:1;min-width:0">
+        <button class="round-btn menu-btn" id="btn-menu" aria-label="사이드바 열기/닫기" title="메뉴">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>
+        </button>
+        <div class="topbar-title">
           <h2 id="view-title">아무거나</h2>
           <p id="view-sub">질문 분석 → 기억·문맥 검색 → 추론·정리 → 답변 생성</p>
+        </div>
+        <div class="topbar-right">
+          <div class="pill-group" id="top-pill">
+            <button class="pill-btn" id="btn-new-top" aria-label="새 대화" title="새 대화">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+            <button class="pill-btn" id="btn-quick" aria-label="빠른 메뉴" title="빠른 메뉴" aria-haspopup="menu" aria-expanded="false">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+            </button>
+          </div>
         </div>
         <div class="badges">
           <span class="badge badge-purple">자체 학습 100%</span>
           <span class="badge badge-green">사용량 제한 0 · 무료</span>
         </div>
       </header>
+      <div id="quick-menu" class="quick-menu hidden" role="menu" aria-label="빠른 메뉴"></div>
       <div id="view" class="view"></div>
     </main>
   </section>
